@@ -6,6 +6,8 @@ iAPS is an advanced artificial pancreas system for iOS, built upon the foundatio
 
 ## Get Started with iAPS
 
+**Сборка без Mac** — [как собрать iAPS в GitHub Actions и подписать через Signulous](docs/signulous.md). Инструкция для форка `aa-trsv/iAPS` включает проверку Team ID и обновление при смене сертификата.
+
 Ready to explore iAPS? Here's how you can download and build the repository:
 
 ### Download the Repo

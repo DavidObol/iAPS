@@ -1,6 +1,15 @@
 name: Build unsigned iAPS IPA
 on:
   workflow_dispatch:
+    inputs:
+      team_id:
+        description: Apple Team ID from the signing profile (10 uppercase letters or digits)
+        required: true
+        type: string
+      iphone_only:
+        description: Package only the iPhone app, without Apple Watch or Live Activity
+        type: boolean
+        default: true
 
 permissions:
   contents: read
@@ -28,6 +37,9 @@ jobs:
             '/^Xcode / {split($2,v,"."); exit !(v[1]==27 && v[2]>=1)}'
 
       - name: Build IPA
+        env:
+          IAPS_TEAM_ID: ${{ inputs.team_id }}
+          IAPS_IPHONE_ONLY: ${{ inputs.iphone_only }}
         run: bash scripts/build-unsigned-ipa.sh
 
       - uses: actions/upload-artifact@v6

@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<title>Team ID для сборки iAPS</title>
+<style>
+  :root { color-scheme: light dark; font: 17px/1.5 system-ui, sans-serif }
+  body { max-width: 40rem; margin: 5vh auto; padding: 0 1rem; overflow-wrap: anywhere }
+  h1 { font-size: 1.6rem; line-height: 1.2 }
+  input { max-width: 100%; font: inherit }
+  pre { white-space: pre-wrap; padding: 1rem; border: 1px solid #888; border-radius: .6rem }
+  strong { font-size: 1.4rem; user-select: all }
+</style>
+<h1>Team ID для сборки iAPS</h1>
+<p>Выберите профиль <code>.mobileprovision</code>, которым Signulous будет подписывать приложение.
+Файл читается на этом устройстве. Сетевые запросы отключены. Ключ .p12 и пароль не нужны.</p>
+<input id="profile" type="file" accept=".mobileprovision" aria-label="Профиль подписи">
+<section aria-live="polite">
+  <p id="message"></p>
+  <strong id="team"></strong>
+  <pre id="details" hidden></pre>
+</section>
+<p>Проверка читает поля XML без проверки подлинности профиля.
+Права в готовой подписи могут отличаться. Не публикуйте профиль и снимки экрана с его данными.</p>
+<script>
+const input = document.getElementById('profile')
+const message = document.getElementById('message')
+const team = document.getElementById('team')
+const details = document.getElementById('details')
+
+function field(dict, name) {
+  return [...dict.children].find(el => el.tagName === 'key' && el.textContent === name)?.nextElementSibling
+}
+
+function inspectProfile(data) {
+  const start = data.indexOf('<plist')
+  const end = data.indexOf('</plist>', start)
+  if (start < 0 || end < 0) throw Error()
+  const xml = new DOMParser().parseFromString(data.slice(start, end + 8), 'application/xml')
+  const profile = xml.querySelector('plist > dict')
+  const id = field(profile, 'TeamIdentifier')?.querySelector('string')?.textContent
+  const rights = field(profile, 'Entitlements')
+  const signingTeam = field(rights, 'com.apple.developer.team-identifier')?.textContent
+  if (!/^[A-Z0-9]{10}$/.test(id) || (signingTeam && signingTeam !== id)) throw Error()
+
+  const appID = field(rights, 'application-identifier')?.textContent || ''
+  const pattern = appID.substring(appID.indexOf('.') + 1)
+  const bundle = 'ru.artpancreas.' + id + '.FreeAPS'
+  const group = 'group.com.' + id + '.loopkit.LoopGroup'
+  const match = pattern === bundle || (pattern.endsWith('*') && bundle.startsWith(pattern.slice(0, -1)))
+  const includes = (key, value) => [...(field(rights, key)?.children || [])].some(el => el.textContent === value)
+  const enabled = key => field(rights, key)?.tagName === 'true'
+  const yesNo = flag => flag ? 'есть' : 'нет'
+  const expiry = field(profile, 'ExpirationDate')?.textContent
+  return { id, lines: [
+    'Срок действия профиля до ' + (expiry || 'не указан'),
+    'Bundle ID сборки — ' + bundle,
+    'Bundle ID в профиле — ' + (pattern || 'не указан'),
+    match ? 'Профиль допускает Bundle ID сборки.' : 'Проверьте замену Bundle ID при подписи.',
+    '',
+    'App Group ' + group + ' — ' + yesNo(includes('com.apple.security.application-groups', group)),
+    'HealthKit — ' + yesNo(enabled('com.apple.developer.healthkit')),
+    'Фоновая доставка HealthKit — ' + yesNo(enabled('com.apple.developer.healthkit.background-delivery')),
+    'NFC TAG — ' + yesNo(includes('com.apple.developer.nfc.readersession.formats', 'TAG'))
+  ] }
+}
+
+input.onchange = async () => {
+  const file = input.files[0]
+  team.textContent = message.textContent = details.textContent = ''
+  details.hidden = true
+  if (!file) return
+  input.disabled = true
+  try {
+    if (!/\.mobileprovision$/i.test(file.name) || file.size > 5 * 1024 * 1024) throw Error()
+    const result = inspectProfile(await file.text())
+    message.textContent = 'Скопируйте Team ID в поле team_id на GitHub'
+    team.textContent = result.id
+    details.textContent = result.lines.join('\n')
+    details.hidden = false
+  } catch {
+    message.textContent = 'Не удалось прочитать Team ID. Проверьте файл .mobileprovision или уточните ID в поддержке Signulous.'
+  } finally {
+    input.disabled = false
+  }
+}
+</script>
+</html>
