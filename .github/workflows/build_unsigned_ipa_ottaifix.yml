@@ -1,0 +1,61 @@
+name: Build unsigned iAPS IPA (Ottai fix)
+on:
+  workflow_dispatch:
+    inputs:
+      team_id:
+        description: Apple Team ID (10 uppercase letters or digits)
+        required: true
+        default: SIGNULOUS1
+        type: string
+      iphone_only:
+        description: Package only the iPhone app
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Apply OttaiKit account-parsing patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          p="$GITHUB_WORKSPACE/patches/ottaikit-account-sensors.patch"
+          cd OttaiKit
+          git apply --ignore-whitespace -v "$p" || patch -p1 -l -i "$p"
+          git --no-pager diff --stat
+
+      - name: Select newest Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$app/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build IPA
+        env:
+          IAPS_TEAM_ID: ${{ inputs.team_id }}
+          IAPS_IPHONE_ONLY: ${{ inputs.iphone_only }}
+        run: bash scripts/build-unsigned-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iAPS-unsigned-ipa
+          path: unsigned-output/iAPS-unsigned.ipa
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: unsigned-output/build.log
+          if-no-files-found: ignore
