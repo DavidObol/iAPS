@@ -1,0 +1,83 @@
+diff --git a/OttaiKitUI/OttaiSetupView.swift b/OttaiKitUI/OttaiSetupView.swift
+index e083e3f..74f2b3a 100644
+--- a/OttaiKitUI/OttaiSetupView.swift
++++ b/OttaiKitUI/OttaiSetupView.swift
+@@ -591,3 +591,78 @@ struct OttaiCodeScannerPreview: UIViewControllerRepresentable {
+ 
+     func updateUIViewController(_: OttaiCodeScannerController, context _: Context) {}
+ }
++
++/// Sheet over the sensor field: camera, prompt, and whatever the code turned out to be.
++struct OttaiScanSheet: View {
++    let onFound: (String) -> Void
++    let onCancel: () -> Void
++
++    @State private var status = AVCaptureDevice.authorizationStatus(for: .video)
++    @State private var unreadable = false
++
++    var body: some View {
++        NavigationView {
++            ZStack {
++                Color.black.ignoresSafeArea()
++                if status == .authorized {
++                    OttaiCodeScannerPreview { text in handle(text) }
++                        .ignoresSafeArea(edges: .bottom)
++                }
++                VStack {
++                    Spacer()
++                    Text(message)
++                        .font(.callout)
++                        .multilineTextAlignment(.center)
++                        .foregroundColor(.white)
++                        .padding()
++                        .background(Color.black.opacity(0.65))
++                        .cornerRadius(12)
++                        .padding(.horizontal, 24)
++                        .padding(.bottom, 48)
++                }
++            }
++            .navigationTitle(LocalizedString("Sensor QR Code", comment: "Ottai scanner: title"))
++            .navigationBarTitleDisplayMode(.inline)
++            .toolbar {
++                ToolbarItem(placement: .cancellationAction) {
++                    Button(LocalizedString("Cancel", comment: "Ottai scanner: cancel")) { onCancel() }
++                }
++            }
++        }
++        .onAppear(perform: requestAccess)
++    }
++
++    private var message: String {
++        guard status == .authorized else {
++            return LocalizedString(
++                "Camera access is off. Turn it on for iAPS in the iOS settings.",
++                comment: "Ottai scanner: camera denied"
++            )
++        }
++        if unreadable {
++            return LocalizedString(
++                "This code has no sensor ID. Scan the code printed on the sensor box.",
++                comment: "Ottai scanner: wrong code"
++            )
++        }
++        return LocalizedString(
++            "Point the camera at the QR code on the sensor box",
++            comment: "Ottai scanner: prompt"
++        )
++    }
++
++    private func requestAccess() {
++        guard status == .notDetermined else { return }
++        AVCaptureDevice.requestAccess(for: .video) { granted in
++            DispatchQueue.main.async { status = granted ? .authorized : .denied }
++        }
++    }
++
++    private func handle(_ text: String) {
++        guard let id = OttaiCloudService.sensorIdFromBox(text) else {
++            unreadable = true
++            return
++        }
++        onFound(id)
++    }
++}
