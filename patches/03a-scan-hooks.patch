@@ -1,0 +1,41 @@
+diff --git a/OttaiKitUI/OttaiSetupView.swift b/OttaiKitUI/OttaiSetupView.swift
+index f2b181a..739d9d0 100644
+--- a/OttaiKitUI/OttaiSetupView.swift
++++ b/OttaiKitUI/OttaiSetupView.swift
+@@ -1,7 +1,9 @@
++import AVFoundation
+ import LoopKit
+ import LoopKitUI
+ import OttaiKit
+ import SwiftUI
++import UIKit
+ 
+ final class OttaiSetupViewModel: ObservableObject {
+     enum MaterialsState: Equatable {
+@@ -38,6 +40,7 @@ final class OttaiSetupViewModel: ObservableObject {
+     @Published var materialsState: MaterialsState = .unknown
+     @Published var accountSensors: [OttaiAccountSensorInfo] = []
+     @Published var showingSensorPicker = false
++    @Published var showingScanner = false
+ 
+     // bluetooth scan
+     @Published var isScanning = false
+@@ -322,6 +325,18 @@ struct OttaiSetupView: View {
+                     viewModel.loadAccountSensors()
+                 }
+                 .disabled(!viewModel.isSignedIn || viewModel.busyMessage != nil)
++                Button(LocalizedString("Scan QR Code from Box", comment: "Ottai setup: scan the box code")) {
++                    viewModel.showingScanner = true
++                }
++                .sheet(isPresented: $viewModel.showingScanner) {
++                    OttaiScanSheet(
++                        onFound: { id in
++                            viewModel.cloudId = id
++                            viewModel.showingScanner = false
++                        },
++                        onCancel: { viewModel.showingScanner = false }
++                    )
++                }
+             }
+ 
+             Section(
