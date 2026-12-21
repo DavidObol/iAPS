@@ -1,0 +1,80 @@
+diff --git a/OttaiKitUI/OttaiSetupView.swift b/OttaiKitUI/OttaiSetupView.swift
+index 739d9d0..e083e3f 100644
+--- a/OttaiKitUI/OttaiSetupView.swift
++++ b/OttaiKitUI/OttaiSetupView.swift
+@@ -519,3 +519,75 @@ struct OttaiSetupView: View {
+         }
+     }
+ }
++
++// MARK: - Sensor box scanning
++
++/// Reads the code printed on the sensor box. QR and Data Matrix carry the GS1 serial;
++/// the text itself is parsed by `OttaiCloudService.sensorIdFromBox`.
++final class OttaiCodeScannerController: UIViewController, AVCaptureMetadataOutputObjectsDelegate {
++    var onText: ((String) -> Void)?
++
++    private let session = AVCaptureSession()
++    private var preview: AVCaptureVideoPreviewLayer?
++    private let sessionQueue = DispatchQueue(label: "ru.artpancreas.OttaiKitUI.scanner")
++
++    override func viewDidLoad() {
++        super.viewDidLoad()
++        view.backgroundColor = .black
++        guard let device = AVCaptureDevice.default(for: .video),
++              let input = try? AVCaptureDeviceInput(device: device),
++              session.canAddInput(input) else { return }
++        session.addInput(input)
++        let output = AVCaptureMetadataOutput()
++        guard session.canAddOutput(output) else { return }
++        session.addOutput(output)
++        output.setMetadataObjectsDelegate(self, queue: DispatchQueue.main)
++        output.metadataObjectTypes = [.qr, .dataMatrix, .pdf417, .aztec, .code128, .ean13]
++        let layer = AVCaptureVideoPreviewLayer(session: session)
++        layer.videoGravity = .resizeAspectFill
++        view.layer.addSublayer(layer)
++        preview = layer
++    }
++
++    override func viewDidLayoutSubviews() {
++        super.viewDidLayoutSubviews()
++        preview?.frame = view.bounds
++    }
++
++    override func viewWillAppear(_ animated: Bool) {
++        super.viewWillAppear(animated)
++        let session = self.session
++        sessionQueue.async { if !session.isRunning { session.startRunning() } }
++    }
++
++    override func viewWillDisappear(_ animated: Bool) {
++        super.viewWillDisappear(animated)
++        let session = self.session
++        sessionQueue.async { if session.isRunning { session.stopRunning() } }
++    }
++
++    func metadataOutput(
++        _: AVCaptureMetadataOutput,
++        didOutput metadataObjects: [AVMetadataObject],
++        from _: AVCaptureConnection
++    ) {
++        for object in metadataObjects {
++            guard let code = object as? AVMetadataMachineReadableCodeObject,
++                  let text = code.stringValue, !text.isEmpty else { continue }
++            onText?(text)
++            return
++        }
++    }
++}
++
++struct OttaiCodeScannerPreview: UIViewControllerRepresentable {
++    let onText: (String) -> Void
++
++    func makeUIViewController(context _: Context) -> OttaiCodeScannerController {
++        let controller = OttaiCodeScannerController()
++        controller.onText = onText
++        return controller
++    }
++
++    func updateUIViewController(_: OttaiCodeScannerController, context _: Context) {}
++}
