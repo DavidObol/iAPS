@@ -1,0 +1,70 @@
+name: Build unsigned iAPS IPA (patched, macos-14)
+on:
+  workflow_dispatch:
+    inputs:
+      team_id:
+        description: Apple Team ID (10 uppercase letters or digits)
+        required: true
+        default: SIGNULOUS1
+        type: string
+      iphone_only:
+        description: Package only the iPhone app (drops Live Activity and the Watch app)
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-14
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+
+      - name: Apply OttaiKit patches
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd OttaiKit
+          for name in $(ls "$GITHUB_WORKSPACE/patches" | sort); do
+            src="$GITHUB_WORKSPACE/patches/$name"
+            tmp="$RUNNER_TEMP/$name.patch"
+            case "$name" in
+              *.gz.b64) openssl base64 -d -in "$src" | gunzip > "$tmp" ;;
+              *.patch) cp "$src" "$tmp" ;;
+              *) continue ;;
+            esac
+            echo "== applying $name"
+            git apply --ignore-whitespace -v "$tmp" || patch -p1 -l -i "$tmp"
+          done
+          git --no-pager diff --stat
+
+      - name: Select newest Xcode
+        shell: bash
+        run: |
+          set -euo pipefail
+          app=$(ls -d /Applications/Xcode*.app | sort -V | tail -1)
+          sudo xcode-select -s "$app/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build IPA
+        env:
+          IAPS_TEAM_ID: ${{ inputs.team_id }}
+          IAPS_IPHONE_ONLY: ${{ inputs.iphone_only }}
+        run: bash scripts/build-unsigned-ipa.sh
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: iAPS-unsigned-ipa
+          path: unsigned-output/iAPS-unsigned.ipa
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: build-log
+          path: unsigned-output/build.log
+          if-no-files-found: ignore
