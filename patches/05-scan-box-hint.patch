@@ -1,0 +1,82 @@
+diff --git a/OttaiKitUI/OttaiSetupView.swift b/OttaiKitUI/OttaiSetupView.swift
+index 74f2b3a..790869b 100644
+--- a/OttaiKitUI/OttaiSetupView.swift
++++ b/OttaiKitUI/OttaiSetupView.swift
+@@ -608,8 +608,9 @@ struct OttaiScanSheet: View {
+                     OttaiCodeScannerPreview { text in handle(text) }
+                         .ignoresSafeArea(edges: .bottom)
+                 }
+-                VStack {
++                VStack(spacing: 20) {
+                     Spacer()
++                    OttaiBoxHint()
+                     Text(message)
+                         .font(.callout)
+                         .multilineTextAlignment(.center)
+@@ -666,3 +667,66 @@ struct OttaiScanSheet: View {
+         onFound(id)
+     }
+ }
++
++/// Schematic of the sensor box: the label and the square code printed on it.
++/// Drawn with shapes so the framework needs no image resources.
++struct OttaiBoxHint: View {
++    private let ink = Color.white.opacity(0.75)
++
++    var body: some View {
++        ZStack {
++            Capsule()
++                .strokeBorder(ink, lineWidth: 1)
++                .frame(width: 224, height: 104)
++            RoundedRectangle(cornerRadius: 4)
++                .strokeBorder(ink, lineWidth: 1)
++                .frame(width: 150, height: 58)
++                .offset(x: 8)
++            VStack(alignment: .leading, spacing: 6) {
++                bar(54)
++                bar(64)
++                bar(38)
++            }
++            .offset(x: -30)
++            code
++                .offset(x: 50)
++            RoundedRectangle(cornerRadius: 7)
++                .strokeBorder(Color.yellow, style: StrokeStyle(lineWidth: 1.5, dash: [4, 3]))
++                .frame(width: 52, height: 52)
++                .offset(x: 50)
++        }
++        .frame(width: 236, height: 116)
++    }
++
++    private func bar(_ width: CGFloat) -> some View {
++        Capsule().fill(ink).frame(width: width, height: 4)
++    }
++
++    private var code: some View {
++        ZStack {
++            RoundedRectangle(cornerRadius: 2)
++                .fill(Color.white.opacity(0.9))
++                .frame(width: 38, height: 38)
++            VStack(spacing: 0) {
++                HStack(spacing: 0) {
++                    finder
++                    Spacer()
++                    finder
++                }
++                Spacer()
++                HStack(spacing: 0) {
++                    finder
++                    Spacer()
++                    Rectangle().fill(Color.black.opacity(0.8)).frame(width: 4, height: 4)
++                }
++            }
++            .frame(width: 30, height: 30)
++        }
++    }
++
++    private var finder: some View {
++        Rectangle()
++            .fill(Color.black.opacity(0.8))
++            .frame(width: 9, height: 9)
++    }
++}
